@@ -158,8 +158,11 @@
       let l = rawLine.replace(/[ \t]+/g, ' ').trim();
       if (!l) continue;
       if (!/[가-힣A-Za-z0-9]/.test(l)) continue; // 기호만 있는 줄은 버린다
-      const letters = l.replace(/[\s.,·:;'"`^~\-_=+|/\\()[\]{}<>※○●◦]/g, '');
+      const letters = l.replace(/[^가-힣ㄱ-ㅎㅏ-ㅣA-Za-z0-9]/g, '');
       if (letters.length < 1) continue;
+      // 글자보다 기호가 훨씬 많은 줄(예: "므 =| = [=] [=]")은 OCR 잡음으로 본다
+      const solid = l.replace(/\s/g, '').length;
+      if (solid >= 6 && letters.length / solid < 0.4) continue;
       // 시험지 상단·하단의 인적사항 틀 (빈 괄호가 두 개 이상) 같은 줄은 버린다
       const blanks = (l.match(/\(\s*[_＿]?\s*\)/g) || []).length;
       if (blanks >= 2 && letters.length < 24) continue;
