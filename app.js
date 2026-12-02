@@ -908,6 +908,16 @@ diligent: 근면한, 부지런한`;
       renderThumbs();
       setStatus('사진 준비하는 중...', 0);
 
+      let cancelReject = null;
+      const cancelPromise = new Promise((_, reject) => {
+        cancelReject = reject;
+      });
+      cancelPromise.catch(() => {}); // 중지 신호의 거부가 처리되지 않은 오류로 보이지 않게
+      state.cancelSignal = () => {
+        if (cancelReject) cancelReject(new Error('canceled'));
+        cancelReject = null;
+      };
+
       let chars = 0;
       let okImgs = 0;
       let failImgs = 0;
@@ -917,25 +927,28 @@ diligent: 근면한, 부지런한`;
         if (state.canceled) throw new Error('canceled');
         setStatus('인식 엔진 불러오는 중... 0%', 0);
 
-        const worker = await T.createWorker('kor+eng', 1, {
-          logger: (m) => {
-            if (state.canceled || !m) return;
-            const pct = Math.round((m.progress || 0) * 100);
-            const cur = state.items.find((it) => it.status === 'run');
-            let label = '';
-            if (m.status === 'recognizing text') label = '글자 읽는 중... ' + pct + '%';
-            else if (m.status === 'loading tesseract core') label = '인식 엔진 불러오는 중... ' + pct + '%';
-            else if (m.status === 'initializing tesseract') label = '인식 엔진 준비 중...';
-            else if (m.status === 'loading language traineddata') label = '한국어·영어 글자 데이터 준비 중... ' + pct + '%';
-            else if (m.status === 'initializing api') label = '읽을 준비 중...';
-            if (cur && m.status === 'recognizing text') {
-              cur.pct = pct;
-              renderThumbs();
-            }
-            if (label) setStatus(label, overallPct());
-          },
-          errorHandler: (e) => console.warn('[FlashQuiz OCR]', e),
-        });
+        const worker = await Promise.race([
+          T.createWorker('kor+eng', 1, {
+            logger: (m) => {
+              if (state.canceled || !m) return;
+              const pct = Math.round((m.progress || 0) * 100);
+              const cur = state.items.find((it) => it.status === 'run');
+              let label = '';
+              if (m.status === 'recognizing text') label = '글자 읽는 중... ' + pct + '%';
+              else if (m.status === 'loading tesseract core') label = '인식 엔진 불러오는 중... ' + pct + '%';
+              else if (m.status === 'initializing tesseract') label = '인식 엔진 준비 중...';
+              else if (m.status === 'loading language traineddata') label = '한국어·영어 글자 데이터 준비 중... ' + pct + '%';
+              else if (m.status === 'initializing api') label = '읽을 준비 중...';
+              if (cur && m.status === 'recognizing text') {
+                cur.pct = pct;
+                renderThumbs();
+              }
+              if (label) setStatus(label, overallPct());
+            },
+            errorHandler: (e) => console.warn('[FlashQuiz OCR]', e),
+          }),
+          cancelPromise,
+        ]);
         state.worker = worker;
         if (state.canceled) throw new Error('canceled');
 
@@ -948,7 +961,7 @@ diligent: 근면한, 부지런한`;
           setStatus('글자 읽는 중... 0% (' + (i + 1) + '/' + state.items.length + ')', overallPct());
           try {
             const blob = await prepareImage(it.file, 2000);
-            const res = await worker.recognize(blob);
+            const res = await Promise.race([worker.recognize(blob), cancelPromise]);
             const text = cleanOcrText((res && res.data && res.data.text) || '');
             it.pct = 100;
             if (text && text.replace(/\s/g, '').length >= 2) {
@@ -970,10 +983,12 @@ diligent: 근면한, 부지런한`;
           renderThumbs();
         }
 
-        try {
-          await worker.terminate();
-        } catch (e) {
-          /* 이미 멈춘 경우 */
+        if (!state.canceled) {
+          try {
+            await worker.terminate();
+          } catch (e) {
+            /* 이미 멈춘 경우 */
+          }
         }
         state.worker = null;
 
@@ -1016,6 +1031,7 @@ diligent: 근면한, 부지런한`;
       } finally {
         state.running = false;
         state.canceled = false;
+        state.cancelSignal = null;
         if (cancelBtn) cancelBtn.hidden = true;
       }
     }
@@ -1049,6 +1065,7 @@ diligent: 근면한, 부지런한`;
         if (!state.running) return;
         state.canceled = true;
         setStatus('멈추는 중...', overallPct());
+        if (state.cancelSignal) state.cancelSignal();
         if (state.worker) {
           try {
             state.worker.terminate();
