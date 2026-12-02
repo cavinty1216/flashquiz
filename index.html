@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>FlashQuiz · 글 넣으면 퀴즈가 됩니다</title>
+<meta name="description" content="필기·요약본을 붙여넣으면 빈칸 채우기, 4지선다, 플래시카드 퀴즈가 바로 만들어지는 무료 학습 웹앱. 서버 없이 브라우저에서만 동작합니다." />
+<meta name="theme-color" content="#5b5bd6" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%235b5bd6'/><text x='50' y='70' font-size='58' font-family='sans-serif' font-weight='700' text-anchor='middle' fill='white'>F</text></svg>" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <button class="brand" id="brandBtn" type="button" aria-label="처음 화면으로">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H20v13.5A2.5 2.5 0 0 1 17.5 20H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M4 16h16"/><path d="M9.5 8.5h6"/></svg>
+      </span>
+      <span class="brand-text">Flash<em>Quiz</em></span>
+    </button>
+    <div class="top-actions">
+      <button class="chip-btn" id="helpBtn" type="button">사용법</button>
+    </div>
+  </header>
+
+  <main id="app" class="app-main"></main>
+
+  <footer class="footer">
+    <span>서버·로그인·결제 없이 브라우저에서만 동작해요. 입력한 내용은 이 기기에만 저장됩니다.</span>
+  </footer>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<dialog id="helpDlg" class="sheet">
+  <div class="sheet-head">
+    <h2>이렇게 쓰면 돼요</h2>
+    <button class="icon-btn" id="helpClose" type="button" aria-label="닫기">✕</button>
+  </div>
+  <div class="sheet-body">
+    <h3>1. 노트를 붙여넣기</h3>
+    <p>아래 세 가지 형식을 섞어 써도 됩니다.</p>
+    <pre class="code">주어: 문장에서 서술의 주체가 되는 말
+서술어: 주어의 동작이나 상태를 설명하는 말</pre>
+    <pre class="code">- 목적어: 서술어가 나타내는 동작의 대상
+- 보어: 서술어만으로 뜻이 완성되지 않을 때 필요한 말</pre>
+    <pre class="code">서술어의 뜻을 더 자세히 해 주는 문장 성분을 부사어라고 한다.</pre>
+    <p class="muted">콜론(<code>:</code>)이 있으면 앞은 개념, 뒤는 설명으로 읽고, 그냥 줄글은 핵심어를 찾아 빈칸으로 만들어요.</p>
+    <h3>2. 모드 고르기</h3>
+    <ul>
+      <li><b>빈칸 채우기</b> — 설명을 보고 개념을 쓰거나, 문장 속 빈칸을 채워요. 힌트와 정답 보기가 있어요.</li>
+      <li><b>4지선다</b> — 다른 개념들을 오답 보기로 섞어 4개를 만들어요. 누르면 바로 채점됩니다.</li>
+      <li><b>플래시카드</b> — 카드를 눌러 뒤집고 「외웠어요 / 다시 볼래요」로 나눠요.</li>
+    </ul>
+    <h3>3. 틀린 건 오답노트로</h3>
+    <p>틀린 문제는 자동으로 모여요. 「오답만 다시 풀기」로 틀린 것만 골라 다시 풀 수 있고, 맞히면 오답노트에서 사라집니다.</p>
+    <h3>4. 저장과 공유</h3>
+    <p>만든 세트는 이 브라우저(localStorage)에 저장되고, 「공유 링크 복사」로 만든 링크를 친구에게 보내면 친구도 같은 퀴즈를 바로 풀 수 있어요.</p>
+  </div>
+</dialog>
+
+<dialog id="shareDlg" class="sheet">
+  <div class="sheet-head">
+    <h2>공유 링크</h2>
+    <button class="icon-btn" id="shareClose" type="button" aria-label="닫기">✕</button>
+  </div>
+  <div class="sheet-body">
+    <p class="muted">이 링크를 열면 같은 퀴즈가 바로 떠요. 친구에게 붙여넣어 주세요.</p>
+    <textarea id="shareUrl" class="input share-url" readonly rows="3"></textarea>
+    <div class="row gap">
+      <button class="btn primary" id="shareCopy" type="button">복사하기</button>
+      <button class="btn ghost" id="shareOpen" type="button">미리 열어보기</button>
+    </div>
+    <p class="muted small" id="shareWarn"></p>
+  </div>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
