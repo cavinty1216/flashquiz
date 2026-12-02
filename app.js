@@ -987,6 +987,12 @@ diligent: 근면한, 부지런한`;
             100
           );
           textInput.focus();
+          try {
+            textInput.setSelectionRange(0, 0);
+            textInput.scrollTop = 0;
+          } catch (e) {
+            /* 무시 */
+          }
           toast('글자를 채웠어요 · 살짝 다듬고 퀴즈를 만들어 보세요');
         } else {
           setStatus('글자를 찾지 못했어요. 밝은 곳에서 다시 찍거나 더 선명한 사진으로 시도해 주세요.', 0);
