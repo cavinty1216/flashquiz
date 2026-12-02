@@ -769,6 +769,8 @@ diligent: 근면한, 부지런한`;
       const code = await packSet({ v: 1, t: s.title, x: s.text });
       const url = shareUrlFor(code);
       urlBox.value = url;
+      const openLink = document.getElementById('shareOpen');
+      if (openLink) openLink.href = url;
       warn.textContent = url.length > 8000 ? '내용이 길어 링크가 매우 길어요. 일부 앱에서는 잘릴 수 있어요.' : '';
       if (typeof dlg.showModal === 'function') dlg.showModal();
       try {
@@ -890,7 +892,7 @@ diligent: 근면한, 부지런한`;
       $('#hintBtn').addEventListener('click', () => {
         if (Q.checked) return;
         Q.hinted = true;
-        showFeedback('<b>힌트</b> ' + esc(hintFor(q.answer)), '');
+        showFeedback('<b>힌트</b> ' + esc(hintFor(q.answer)), 'info');
       });
       $('#revealBtn').addEventListener('click', () => {
         if (Q.checked) return;
@@ -943,6 +945,10 @@ diligent: 근면한, 부지런한`;
     if (input) input.disabled = true;
     const sb = $('#submitBtn');
     if (sb) sb.textContent = Q.i + 1 >= Q.questions.length ? '결과 보기' : '다음';
+    const hb = $('#hintBtn');
+    if (hb) hb.style.display = 'none';
+    const rvb = $('#revealBtn');
+    if (rvb) rvb.style.display = 'none';
     recordAnswer(q, ok, userAnswer);
     if (revealed) {
       showFeedback(
@@ -1313,9 +1319,15 @@ diligent: 근면한, 부지런한`;
           }
         }
       });
-      document.getElementById('shareOpen').addEventListener('click', () => {
+      document.getElementById('shareOpen').addEventListener('click', (ev) => {
         const box = document.getElementById('shareUrl');
-        window.open(box.value, '_blank', 'noopener');
+        const link = ev.currentTarget;
+        if (link && link.tagName === 'A' && box.value) {
+          link.href = box.value;
+        } else {
+          ev.preventDefault();
+          if (box.value) window.open(box.value, '_blank', 'noopener');
+        }
       });
     }
 

@@ -165,6 +165,10 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.03em; line-height: 1.28; }
 /* ── 버튼 ─────────────────────────────── */
 .btn {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   padding: 12px 18px;
@@ -176,7 +180,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.03em; line-height: 1.28; }
   min-height: 46px;
 }
 .btn:active { transform: translateY(1px) scale(.995); }
-.btn.block { display: block; width: 100%; }
+.btn.block { display: flex; width: 100%; }
 
 .btn.primary {
   color: #fff;
@@ -460,7 +464,8 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.03em; line-height: 1.28; }
   text-align: center;
 }
 
-.answer-row { display: flex; gap: 10px; margin-bottom: 10px; }
+.answer-row { display: flex; gap: 10px; margin: 18px 0 10px; }
+.answer-row + .row { margin-bottom: 4px; }
 .answer-row .input { flex: 1; font-size: 16px; }
 .answer-row .btn { flex: none; padding-inline: 20px; }
 
@@ -472,6 +477,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.03em; line-height: 1.28; }
   line-height: 1.6;
 }
 .feedback.good { background: var(--good-soft); color: var(--good); }
+.feedback.info { background: var(--accent-soft); color: var(--accent); }
 .feedback.bad { background: var(--bad-soft); color: var(--bad); }
 .feedback b { font-size: 16px; }
 .feedback .fb-answer {
