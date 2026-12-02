@@ -791,16 +791,22 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.03em; line-height: 1.28; }
 .ocr-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ocr-thumb figcaption {
   position: absolute;
-  left: 0; right: 0; bottom: 0;
-  text-align: center;
-  font-size: 11px;
+  right: 3px;
+  bottom: 3px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
   font-weight: 800;
-  padding: 2px 0;
+  line-height: 1;
   color: #fff;
-  background: rgba(20, 21, 28, .62);
+  background: rgba(20, 21, 28, .72);
 }
-.ocr-thumb.is-done figcaption { background: color-mix(in srgb, var(--good) 88%, #000); }
-.ocr-thumb.is-fail figcaption { background: color-mix(in srgb, var(--bad) 88%, #000); }
+.ocr-thumb.is-done figcaption { background: color-mix(in srgb, var(--good) 90%, #000); }
+.ocr-thumb.is-fail figcaption { background: color-mix(in srgb, var(--bad) 90%, #000); }
 .ocr-status { margin-top: 10px; }
 .ocr-status-row {
   display: flex;
