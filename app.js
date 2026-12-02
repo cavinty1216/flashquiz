@@ -59,6 +59,143 @@
     }
   }
 
+  /* ─────────────────── 0-1. 사진 → 글자 (OCR) ───────────────────
+     Tesseract.js(CDN, v5)를 브라우저에서만 돌린다.
+     사진은 어디로도 보내지 않고, 기기 안에서 글자만 뽑는다.
+     ──────────────────────────────────────────────────────────── */
+  const TESS_CDN = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+  let tessLoading = null;
+
+  function loadTesseract() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    if (tessLoading) return tessLoading;
+    tessLoading = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = TESS_CDN;
+      s.async = true;
+      s.onload = () => (window.Tesseract ? resolve(window.Tesseract) : reject(new Error('Tesseract 없음')));
+      s.onerror = () => {
+        tessLoading = null;
+        reject(new Error('불러오기 실패'));
+      };
+      document.head.appendChild(s);
+    });
+    return tessLoading;
+  }
+
+  // 사진을 캔버스에 다시 그려 (1) EXIF 회전 정리 (2) 너무 큰 사진 축소 (3) HEIC 등도 JPEG로 통일
+  function prepareImage(file, maxSide) {
+    const limit = maxSide || 2000;
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      const done = (out) => {
+        URL.revokeObjectURL(url);
+        resolve(out);
+      };
+      img.onload = () => {
+        try {
+          const w = img.naturalWidth || img.width;
+          const h = img.naturalHeight || img.height;
+          if (!w || !h) return done(file);
+          const scale = Math.min(1, limit / Math.max(w, h));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(w * scale));
+          canvas.height = Math.max(1, Math.round(h * scale));
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return done(file);
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob((b) => done(b || file), 'image/jpeg', 0.92);
+        } catch (e) {
+          done(file);
+        }
+      };
+      img.onerror = () => done(file);
+      img.src = url;
+    });
+  }
+
+  // 긴 줄을 문장 단위로 끊기
+  function splitLongLine(line) {
+    if (line.length <= 100) return [line];
+    const out = [];
+    let buf = '';
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      buf += ch;
+      const end = ch === '。' || ch === '？' || ch === '！' || ch === '?' || ch === '!' ||
+        (ch === '.' && (i + 1 >= line.length || line[i + 1] === ' '));
+      if (end) {
+        const t = buf.trim();
+        if (t.length >= 20) {
+          out.push(t);
+          buf = '';
+        }
+      }
+    }
+    const rest = buf.trim();
+    if (rest) {
+      if (rest.length < 20 && out.length) out[out.length - 1] += ' ' + rest;
+      else out.push(rest);
+    }
+    return out.length ? out : [line];
+  }
+
+  // OCR 원문에서 노이즈 줄바꿈·기호를 정리
+  function cleanOcrText(raw) {
+    const src = String(raw || '\n')
+      .replace(/\r\n?/g, '\n')
+      .replace(/\u00a0|\u3000/g, ' ')
+      .replace(/[：]/g, ':')
+      .replace(/[“”]/g, '"')
+      .replace(/[‘’]/g, "'");
+
+    const lines = [];
+    for (const rawLine of src.split('\n')) {
+      let l = rawLine.replace(/[ \t]+/g, ' ').trim();
+      if (!l) continue;
+      if (!/[가-힣A-Za-z0-9]/.test(l)) continue; // 기호만 있는 줄은 버린다
+      const letters = l.replace(/[\s.,·:;'"`^~\-_=+|/\\()[\]{}<>※○●◦]/g, '');
+      if (letters.length < 1) continue;
+      lines.push(l);
+    }
+
+    const endsSentence = (l) => /[.!?:。？！]$/.test(l) || /[\)\]】」』"'”]$/.test(l);
+    const startsItem = (l) =>
+      /^([①-⑳]|\d{1,2}[).]|[•·▪◦‣▶■□※]|[ㄱ-ㅎ][.)]\s|[가-힣A-Za-z]{1,6}\s*:)/.test(l) || /^[<\[【]/.test(l);
+
+    // 잘린 줄 이어 붙이기 (하이픈으로 끊긴 경우 + 문장이 이어지는 경우)
+    const merged = [];
+    for (const l of lines) {
+      const prev = merged[merged.length - 1];
+      if (prev && /[-‐–]$/.test(prev) && !/[.!?:]$/.test(prev)) {
+        merged[merged.length - 1] = prev.replace(/[-‐–]$/, '') + l;
+        continue;
+      }
+      const joinable =
+        prev &&
+        !endsSentence(prev) &&
+        !startsItem(l) &&
+        !startsItem(prev) &&
+        prev.length >= 12 &&
+        /[가-힣]$/.test(prev);
+      if (joinable) merged[merged.length - 1] = prev + ' ' + l;
+      else merged.push(l);
+    }
+
+    const out = [];
+    for (const p of merged) {
+      for (const s of splitLongLine(p)) {
+        const t = s.replace(/\s+/g, ' ').trim();
+        if (t) out.push(t);
+      }
+    }
+    return out.join('\n');
+  }
+
   /* ───────────────────────── 1. 저장소 ───────────────────────── */
   const K_SETS = 'flashquiz.sets.v1';
   const K_WRONG = 'flashquiz.wrong.v1';
@@ -561,6 +698,32 @@ diligent: 근면한, 부지런한`;
           <span class="field-label">제목 <small>(선택)</small></span>
           <input id="titleInput" class="input" type="text" maxlength="60" placeholder="예: 국어 문법 · 문장의 짜임" value="${esc(S.draft.title)}" />
         </label>
+        <div class="ocr" id="ocrBox">
+          <div class="ocr-head">
+            <span class="ocr-title">📷 사진으로 넣기</span>
+            <span class="ocr-tag">무료 · 기기 안에서만</span>
+          </div>
+          <button class="ocr-drop" id="photoBtn" type="button">
+            <span class="ocr-drop-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6H8l1.4-1.8A1.5 1.5 0 0 1 10.6 3.6h2.8a1.5 1.5 0 0 1 1.2.6L16 6h2.5A2.5 2.5 0 0 1 21 8.5v8A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/><circle cx="12" cy="12.4" r="3.4"/></svg>
+            </span>
+            <span class="ocr-drop-body">
+              <span class="ocr-drop-main">사진 올리기</span>
+              <span class="ocr-drop-sub">시험지·필기 사진에서 글자를 읽어 아래 칸에 채워요 · 여러 장 가능</span>
+            </span>
+          </button>
+          <input type="file" id="photoInput" accept="image/*" multiple hidden />
+          <div class="ocr-thumbs" id="ocrThumbs" hidden></div>
+          <div class="ocr-status" id="ocrStatus" hidden>
+            <div class="ocr-status-row">
+              <span class="ocr-status-text" id="ocrStatusText">글자 읽는 중...</span>
+              <button class="ocr-cancel" id="ocrCancel" type="button">중지</button>
+            </div>
+            <div class="ocr-bar"><div class="ocr-bar-fill" id="ocrBar"></div></div>
+          </div>
+          <p class="ocr-note">사진은 서버로 보내지 않고 이 기기 안에서만 읽어요. 손글씨나 흐린 사진은 글자가 조금 틀릴 수 있어요.</p>
+        </div>
+
         <label class="field">
           <span class="field-label">노트 붙여넣기</span>
           <textarea id="textInput" class="textarea" spellcheck="false" placeholder="주어: 문장에서 서술의 주체가 되는 말&#10;서술어: 주어의 동작이나 상태를 설명하는 말&#10;&#10;이런 식으로 '개념: 설명'을 줄마다 써 주세요. 줄글을 그냥 붙여넣어도 핵심어를 찾아 빈칸을 만들어요.">${esc(S.draft.text)}</textarea>
@@ -612,6 +775,8 @@ diligent: 근면한, 부지런한`;
       toast('영단어 샘플을 넣었어요');
     });
 
+    setupPhotoOcr(textInput, refreshCount);
+
     $('#makeBtn').addEventListener('click', () => {
       const text = textInput.value.trim();
       if (!text) {
@@ -651,6 +816,232 @@ diligent: 근면한, 부지런한`;
         renderHome();
       });
     });
+  }
+
+  /* ─────────────────── 7-1. 사진 OCR 화면 연결 ─────────────────── */
+  function setupPhotoOcr(textInput, refreshCount) {
+    const box = $('#ocrBox');
+    const btn = $('#photoBtn');
+    const input = $('#photoInput');
+    const thumbsEl = $('#ocrThumbs');
+    const statusEl = $('#ocrStatus');
+    const statusText = $('#ocrStatusText');
+    const barEl = $('#ocrBar');
+    const cancelBtn = $('#ocrCancel');
+    if (!box || !btn || !input || !thumbsEl || !statusEl || !barEl) return;
+
+    const state = { items: [], running: false, canceled: false, worker: null };
+
+    const isImage = (f) =>
+      !!f && (/^image\//.test(f.type || '') || /\.(jpe?g|png|webp|bmp|gif|heic|heif|tiff?)$/i.test(f.name || ''));
+
+    function overallPct() {
+      if (!state.items.length) return 0;
+      let sum = 0;
+      for (const it of state.items) {
+        if (it.status === 'done' || it.status === 'fail') sum += 1;
+        else if (it.status === 'run') sum += Math.max(0, Math.min(100, it.pct || 0)) / 100;
+      }
+      return Math.round((sum / state.items.length) * 100);
+    }
+
+    function renderThumbs() {
+      if (!state.items.length) {
+        thumbsEl.hidden = true;
+        thumbsEl.innerHTML = '';
+        return;
+      }
+      thumbsEl.hidden = false;
+      thumbsEl.innerHTML = state.items
+        .map((it) => {
+          const mark = it.status === 'run' ? (it.pct || 0) + '%' : it.status === 'done' ? '✓' : it.status === 'fail' ? '!' : '';
+          return `
+        <figure class="ocr-thumb is-${it.status}">
+          <img src="${it.url}" alt="올린 사진" />
+          <figcaption>${mark}</figcaption>
+        </figure>`;
+        })
+        .join('');
+    }
+
+    function setStatus(text, pct) {
+      statusEl.hidden = false;
+      statusText.textContent = text;
+      barEl.style.width = Math.max(0, Math.min(100, pct || 0)) + '%';
+    }
+
+    function appendText(text) {
+      if (!text) return false;
+      const cur = textInput.value;
+      textInput.value = cur.trim() ? cur.replace(/\s+$/, '') + '\n\n' + text : text;
+      refreshCount();
+      return true;
+    }
+
+    async function run(files) {
+      if (state.running) {
+        toast('지금 사진을 읽는 중이에요');
+        return;
+      }
+      const list = Array.from(files || []).filter(isImage);
+      if (!list.length) {
+        toast('사진 파일을 골라 주세요');
+        return;
+      }
+
+      state.items.forEach((it) => URL.revokeObjectURL(it.url));
+      state.items = list.map((f) => ({ file: f, url: URL.createObjectURL(f), status: 'wait', pct: 0, text: '' }));
+      state.running = true;
+      state.canceled = false;
+      if (cancelBtn) cancelBtn.hidden = false;
+      renderThumbs();
+      setStatus('사진 준비하는 중...', 0);
+
+      let chars = 0;
+      let okImgs = 0;
+      let failImgs = 0;
+
+      try {
+        const T = await loadTesseract();
+        if (state.canceled) throw new Error('canceled');
+        setStatus('인식 엔진 불러오는 중... 0%', 0);
+
+        const worker = await T.createWorker('kor+eng', 1, {
+          logger: (m) => {
+            if (state.canceled || !m) return;
+            const pct = Math.round((m.progress || 0) * 100);
+            const cur = state.items.find((it) => it.status === 'run');
+            let label = '';
+            if (m.status === 'recognizing text') label = '글자 읽는 중... ' + pct + '%';
+            else if (m.status === 'loading tesseract core') label = '인식 엔진 불러오는 중... ' + pct + '%';
+            else if (m.status === 'initializing tesseract') label = '인식 엔진 준비 중...';
+            else if (m.status === 'loading language traineddata') label = '한국어·영어 글자 데이터 준비 중... ' + pct + '%';
+            else if (m.status === 'initializing api') label = '읽을 준비 중...';
+            if (cur && m.status === 'recognizing text') {
+              cur.pct = pct;
+              renderThumbs();
+            }
+            if (label) setStatus(label, overallPct());
+          },
+          errorHandler: (e) => console.warn('[FlashQuiz OCR]', e),
+        });
+        state.worker = worker;
+        if (state.canceled) throw new Error('canceled');
+
+        for (let i = 0; i < state.items.length; i++) {
+          if (state.canceled) break;
+          const it = state.items[i];
+          it.status = 'run';
+          it.pct = 0;
+          renderThumbs();
+          setStatus('글자 읽는 중... 0% (' + (i + 1) + '/' + state.items.length + ')', overallPct());
+          try {
+            const blob = await prepareImage(it.file, 2000);
+            const res = await worker.recognize(blob);
+            const text = cleanOcrText((res && res.data && res.data.text) || '');
+            it.pct = 100;
+            if (text && text.replace(/\s/g, '').length >= 2) {
+              it.status = 'done';
+              it.text = text;
+              chars += text.replace(/\s/g, '').length;
+              appendText(text);
+              okImgs++;
+            } else {
+              it.status = 'fail';
+              failImgs++;
+            }
+          } catch (e) {
+            if (state.canceled) break;
+            console.warn('[FlashQuiz OCR]', e);
+            it.status = 'fail';
+            failImgs++;
+          }
+          renderThumbs();
+        }
+
+        try {
+          await worker.terminate();
+        } catch (e) {
+          /* 이미 멈춘 경우 */
+        }
+        state.worker = null;
+
+        if (state.canceled) {
+          setStatus('사진 읽기를 멈췄어요', overallPct());
+          toast('사진 읽기를 멈췄어요');
+        } else if (okImgs) {
+          setStatus(
+            '사진 ' + okImgs + '장에서 ' + chars.toLocaleString() + '자를 읽었어요' +
+              (failImgs ? ' · ' + failImgs + '장은 글자를 찾지 못했어요' : ''),
+            100
+          );
+          textInput.focus();
+          toast('글자를 채웠어요 · 살짝 다듬고 퀴즈를 만들어 보세요');
+        } else {
+          setStatus('글자를 찾지 못했어요. 밝은 곳에서 다시 찍거나 더 선명한 사진으로 시도해 주세요.', 0);
+          toast('사진에서 글자를 찾지 못했어요');
+        }
+      } catch (e) {
+        if (state.worker) {
+          try {
+            await state.worker.terminate();
+          } catch (e2) {
+            /* 무시 */
+          }
+          state.worker = null;
+        }
+        if (state.canceled) {
+          setStatus('사진 읽기를 멈췄어요', overallPct());
+        } else {
+          setStatus('사진 글자 읽기를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.', 0);
+          toast('사진 글자 읽기를 시작하지 못했어요');
+        }
+      } finally {
+        state.running = false;
+        state.canceled = false;
+        if (cancelBtn) cancelBtn.hidden = true;
+      }
+    }
+
+    btn.addEventListener('click', () => input.click());
+    input.addEventListener('change', () => {
+      const files = input.files ? Array.from(input.files) : [];
+      input.value = '';
+      run(files);
+    });
+
+    ['dragenter', 'dragover'].forEach((ev) =>
+      box.addEventListener(ev, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        box.classList.add('is-drag');
+      })
+    );
+    ['dragleave', 'dragend'].forEach((ev) => box.addEventListener(ev, () => box.classList.remove('is-drag')));
+    box.addEventListener('drop', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      box.classList.remove('is-drag');
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (files && files.length) run(files);
+    });
+
+    if (cancelBtn) {
+      cancelBtn.hidden = true;
+      cancelBtn.addEventListener('click', () => {
+        if (!state.running) return;
+        state.canceled = true;
+        setStatus('멈추는 중...', overallPct());
+        if (state.worker) {
+          try {
+            state.worker.terminate();
+          } catch (e) {
+            /* 무시 */
+          }
+          state.worker = null;
+        }
+      });
+    }
   }
 
   /* ───────────────────────── 8. 모드 선택 ───────────────────────── */
