@@ -160,6 +160,9 @@
       if (!/[가-힣A-Za-z0-9]/.test(l)) continue; // 기호만 있는 줄은 버린다
       const letters = l.replace(/[\s.,·:;'"`^~\-_=+|/\\()[\]{}<>※○●◦]/g, '');
       if (letters.length < 1) continue;
+      // 시험지 상단·하단의 인적사항 틀 (빈 괄호가 두 개 이상) 같은 줄은 버린다
+      const blanks = (l.match(/\(\s*[_＿]?\s*\)/g) || []).length;
+      if (blanks >= 2 && letters.length < 24) continue;
       lines.push(l);
     }
 
@@ -383,7 +386,8 @@
       if (cm) {
         const front = cleanupText(cm[1]);
         const back = cleanupText(cm[2]);
-        if (front && back && front.length <= 60) {
+        // 뒤쪽이 기호뿐이면(예: "( )") 개념:설명으로 보지 않는다
+        if (front && back && front.length <= 60 && /[가-힣A-Za-z0-9]/.test(back)) {
           items.push({ type: 'pair', front: front, back: back });
           continue;
         }
@@ -555,7 +559,11 @@
       if (parsed.heading) t = parsed.heading;
       else if (parsed.items.length && parsed.items[0].type === 'pair' && parsed.items[0].front.length <= 22)
         t = parsed.items[0].front + ' 외 ' + (parsed.items.length - 1) + '개';
-      else t = '나의 퀴즈';
+      else if (parsed.items.length) {
+        // 사진으로 읽은 글은 제목이 없으니 첫 줄을 제목으로
+        const first = parsed.items[0].type === 'pair' ? parsed.items[0].front : parsed.items[0].text;
+        t = first.length > 32 ? first.slice(0, 31).trim() + '…' : first;
+      } else t = '나의 퀴즈';
     }
     return {
       title: t,
