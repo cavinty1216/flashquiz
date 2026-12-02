@@ -1065,6 +1065,13 @@ diligent: 근면한, 부지런한`;
         if (!state.running) return;
         state.canceled = true;
         setStatus('멈추는 중...', overallPct());
+        state.items.forEach((it) => {
+          if (it.status === 'run') {
+            it.status = 'wait';
+            it.pct = 0;
+          }
+        });
+        renderThumbs();
         if (state.cancelSignal) state.cancelSignal();
         if (state.worker) {
           try {
